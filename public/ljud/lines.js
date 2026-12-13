@@ -25,5 +25,6 @@ window.__ROST = {
  "Nivå": "3249cbf2fc",
  "Nästa nivå": "2c837e4a82",
  "Formen är låst nu när mönstret är påbörjat. Fyll papperet med tryck.": "ffa52cbcc7",
- "Färg": "b7774c2869"
+ "Färg": "b7774c2869",
+ "Formen stämmer! Tryck i rutan som lyser.": "plats0a1b2c"
 };

@@ -55,7 +55,8 @@
     klart3: "Snyggt! Nu är papperet ett mönster med tolv tryck.",
     fri: "Fritt fram. Papperet tar emot så många tryck du vill.",
     slut: "Pressen är klar! Du har gjort tryck, spegelvänt dem och byggt ett mönster.",
-    tom: "Rör papperet först – rita något i stämpeln."
+    tom: "Rör papperet först – rita något i stämpeln.",
+    plats: "Formen stämmer! Tryck i rutan som lyser."
   };
 
   /* ---------------- Ljud ---------------- */
@@ -171,6 +172,16 @@
       }
     }
 
+    /* tryckta bilder */
+    for (var nyckel in S.tryck) {
+      if (!S.tryck.hasOwnProperty(nyckel)) continue;
+      var cell = Number(nyckel);
+      var t = S.tryck[cell];
+      var tx = pgx + (cell % P_COLS) * pc, ty = pgy + Math.floor(cell / P_COLS) * pc;
+      var färg = t.typ === "rätt" ? FARGER[t.farg].hex : "#C6BDB0";
+      ritaMonster(ctx, t.bild, tx + pc * .06, ty + pc * .06, pc * .88, färg);
+    }
+
     /* beställningens bild i nivå 2: en liten förlaga i papperets hörn */
     if (S.niva === 2) {
       var uppg = BESTALLNINGAR[S.klara];
@@ -180,20 +191,12 @@
         rundRekt(ctx, fx - 6, fy - 6, fw + 12, fw + 22, 8, "#F4EEE2", "#E4DACB", 1.5);
         ritaMonster(ctx, MONSTER[uppg.mönster], fx, fy, fw, "#8C9AA3");
         ctx.fillStyle = "#6B7A84";
-        ctx.font = "600 11px system-ui, sans-serif";
+        var fs = 11;
+        ctx.font = "600 " + fs + "px system-ui, sans-serif";
+        while (fs > 7 && ctx.measureText("BESTÄLLNING").width > fw + 4) { fs--; ctx.font = "600 " + fs + "px system-ui, sans-serif"; }
         ctx.textAlign = "left";
-        ctx.fillText("BESTÄLLNING", fx, fy + fw + 12);
+        ctx.fillText("BESTÄLLNING", fx - 2, fy + fw + 12);
       }
-    }
-
-    /* tryckta bilder */
-    for (var nyckel in S.tryck) {
-      if (!S.tryck.hasOwnProperty(nyckel)) continue;
-      var cell = Number(nyckel);
-      var t = S.tryck[cell];
-      var tx = pgx + (cell % P_COLS) * pc, ty = pgy + Math.floor(cell / P_COLS) * pc;
-      var färg = t.typ === "rätt" ? FARGER[t.farg].hex : "#C6BDB0";
-      ritaMonster(ctx, t.bild, tx + pc * .06, ty + pc * .06, pc * .88, färg);
     }
 
     /* rutnät över papperet, tunt, så att förskjutningen syns */
@@ -233,7 +236,16 @@
   }
 
   function rundRekt(c, x, y, w, h, r, fyll, kant, kantbredd) {
-    ritaRuta(c, x, y, w, h, r);
+    /* en rektangel med rundade hörn (ritaRuta ritar bara kvadrater: den fick w och h som
+       sida och radie, så panelerna fick jättelika bågar) */
+    r = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
     c.fillStyle = fyll; c.fill();
     if (kant) { c.strokeStyle = kant; c.lineWidth = kantbredd || 1; c.stroke(); }
   }
@@ -337,6 +349,17 @@
     var bild = spegel(stämpelBild());
     var rätt = false;
 
+    /* nivån är redan klar: trycket syns, men ger ingen ny stjärna (annars kunde nivå 1 ge
+       en stjärna per tryck i stället för en) */
+    if (S.niva < 4 && S.klara >= NIVÅER[S.niva - 1].antal) {
+      if (S.niva === 1 || !S.tryck[cell]) {
+        S.tryck[cell] = { bild: bild, typ: "rätt", farg: S.farg };
+        ton(180, 140, "sine", 0.05);
+        rita();
+      }
+      return;
+    }
+
     if (S.niva === 1) {
       rätt = true;
     } else if (S.niva === 2) {
@@ -356,6 +379,7 @@
       else if (S.niva === 3 && S.klara >= P_COLS * P_ROWS) säg(ROP.klart3);
       else if (S.niva === 2) säg(ROP.ratt);
       else if (S.niva === 3) säg(ROP.rapport);
+      $("#instruktion").className = "instruktion";
       $("#instruktion").textContent = S.niva === 2 && S.klara >= BESTALLNINGAR.length ? ROP.klart2
         : S.niva === 3 && S.klara >= P_COLS * P_ROWS ? ROP.klart3
         : S.niva === 1 ? ROP.ratt1 : S.niva === 2 ? ROP.ratt : ROP.rapport;
@@ -370,7 +394,8 @@
       /* fel: trycket blir ett avdrag i grått – det syns, men ger ingen stjärna */
       S.tryck[cell] = { bild: bild, typ: "avdrag", farg: S.farg };
       ton(150, 220, "sine", 0.06);
-      tips(ROP.spegel, "fel");
+      var u2 = S.niva === 2 ? BESTALLNINGAR[S.klara] : null;
+      tips(u2 && sammaBild(bild, MONSTER[u2.mönster]) ? ROP.plats : ROP.spegel, "fel");
       felTryck++;
       event("hint");
     }
@@ -516,8 +541,6 @@
     dpr = Math.min(2, window.devicePixelRatio || 1);
     duk.width = Math.round(w * dpr);
     duk.height = Math.round(h * dpr);
-    duk.style.width = w + "px";
-    duk.style.height = h + "px";
     ctx = duk.getContext("2d");
     rita();
   }
@@ -528,6 +551,15 @@
     ctx = duk.getContext("2d");
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) window.__lugn = true;
     window.addEventListener("resize", storleksändra);
+    /* the instruction line can grow to two lines: then the stage gets smaller, and the
+       canvas must follow or it covers the colour buttons */
+    if (window.ResizeObserver) {
+      var väntar = false;
+      new ResizeObserver(function () {
+        if (väntar) return; väntar = true;
+        requestAnimationFrame(function () { väntar = false; storleksändra(); });
+      }).observe($("#scen"));
+    }
     window.addEventListener("orientationchange", function () { setTimeout(storleksändra, 250); });
     storleksändra();
     ritaFarger();
